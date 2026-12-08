@@ -211,8 +211,9 @@
   .pz-cli { font-weight: 600; color: var(--green); margin-bottom: 2px; }
   .pz-acoes { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
   .pz-acoes .btn { white-space: nowrap; }
-  .pz-texto { margin-top: 6px; font-size: 13px; color: var(--quiet); }
-  .pz-texto div { margin-top: 6px; white-space: pre-wrap; }
+  .pz-obs { margin-top: 6px; font-size: 13px; white-space: pre-wrap; background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+  .pz-manual { margin: 0 0 14px; }
+  .pz-manual summary { cursor: pointer; font-size: 14px; color: var(--quiet); margin-bottom: 8px; }
   .pz-editar { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .pz-feriados { margin: 22px 0; }
   .pz-feriados summary { cursor: pointer; color: var(--quiet); font-size: 14px; }
@@ -250,7 +251,7 @@
         <img class="logo-mini" src="marca-dagua.png" alt="">
         <div>App Processos<small>Castelão Advocacia</small></div>
       </div>
-      <nav class="abas"><a href="#/" data-aba="intimacoes">Intimações</a><a href="#/processos" data-aba="processos">Processos</a><a href="#/clientes" data-aba="clientes">Clientes</a><a href="#/atos" data-aba="atos">Atos</a><a href="#/prazos" data-aba="prazos">Prazos<span class="chip novo" id="badgePrazos" hidden></span></a></nav>
+      <nav class="abas"><a href="#/" data-aba="intimacoes">Intimações</a><a href="#/processos" data-aba="processos">Processos</a><a href="#/clientes" data-aba="clientes">Clientes</a><a href="#/prazos" data-aba="prazos">Prazos<span class="chip novo" id="badgePrazos" hidden></span></a></nav>
       <form class="busca" id="formBusca" role="search">
         <input id="q" type="search" placeholder="Nome da pessoa, CPF, número do processo ou palavra" aria-label="Buscar">
         <button type="submit">Buscar</button>
@@ -806,7 +807,6 @@ async function rotear() {
     if (rota === 'processos') return await paginaProcessos(arg || 'acompanhados');
     if (rota === 'clientes') return await paginaClientes();
     if (rota === 'prazos') return await paginaPrazos();
-    if (rota === 'atos') return await paginaAtos();
     if (rota === 'cliente' && arg) return await paginaCliente(Number(arg));
     mostrarView('intimacoes');
     await carregar();
@@ -1355,7 +1355,8 @@ function pzCartao(p) {
         ${p.data_limite && !p.feito ? (p.calendar_event_id ? '<span class="sub">na agenda</span>' : '<span class="sub">indo para a agenda</span>') : ''}
       </div>
       ${p.revisar && p.motivo_revisao ? `<div class="sub" style="margin-top:4px">${esc(p.motivo_revisao)}</div>` : ''}
-      ${p.observacao ? `<details class="pz-texto"><summary>Ver o texto da publicação</summary><div>${esc(p.observacao)}</div></details>` : ''}
+      ${p.data_disponibilizacao ? `<div class="sub" style="margin-top:4px">Publicação disponibilizada em ${dataBR(p.data_disponibilizacao)}${p.data_inicio ? ', prazo começa em ' + dataBR(p.data_inicio) : ''}</div>` : ''}
+      ${p.observacao ? `<div class="pz-obs"><b>O que a publicação diz:</b> ${esc(p.observacao)}</div>` : ''}
       <div class="pz-editar" hidden>
         <label class="sub">Data fatal <input type="date" class="pz-nova-data" value="${esc(p.data_limite || '')}"></label>
         <button class="btn primario" data-pz="salvar-data">Salvar data</button>
@@ -1373,38 +1374,14 @@ function pzCartao(p) {
   </article>`;
 }
 
-let atosGrupo = 'Todos', atosBusca = '';
-async function paginaAtos() {
-  mostrarView('atos');
-  const grupos = ['Todos', ...new Set(PZ_ATOS.map(a => a[2]))];
-  outra().innerHTML = `
-    <div class="cabecalho"><div><h1>Atos e prazos</h1>
-      <div class="sub">Todos os atos com o prazo em dias úteis e a base legal. Use "Lançar prazo" para calcular a data fatal. Confira sempre o prazo no caso concreto: o juiz pode fixar prazo diferente, e prazos criminais correm em dias corridos (não calculados aqui).</div></div></div>
-    <input id="atosBusca" placeholder="Buscar ato (ex.: apelação, embargos, inventário)" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);margin-bottom:10px">
-    <div class="barra-filtros" id="atosFiltros"></div>
-    <div id="atosLista"></div>`;
-  const norm = t => nomeNorm(t);
-  const desenhar = () => {
-    $('#atosFiltros').innerHTML = grupos.map(g => `<button class="pilula ${g === atosGrupo ? 'ativa' : ''}" data-g="${esc(g)}">${esc(g)}</button>`).join('');
-    const q = norm(atosBusca);
-    const l = PZ_ATOS.map((a, i) => ({ a, i })).filter(({ a }) => (atosGrupo === 'Todos' || a[2] === atosGrupo) && (!q || norm(a[0] + ' ' + a[2] + ' ' + a[3]).includes(q)));
-    $('#atosLista').innerHTML = l.length ? `<table class="tabela"><thead><tr><th>Ato</th><th>Prazo</th><th>Base legal</th><th></th></tr></thead><tbody>` +
-      l.map(({ a, i }) => `<tr><td><b>${esc(a[0])}</b><div class="sub">${esc(a[2])}</div></td><td>${a[1]} dias úteis<div class="sub">${a[1] * 2} se em dobro</div></td><td class="sub">${esc(a[3])}</td><td><button class="btn primario" data-lancar="${i}">Lançar prazo</button></td></tr>`).join('') + '</tbody></table>'
-      : '<div class="vazio">Nenhum ato encontrado.</div>';
-  };
-  $('#atosBusca').addEventListener('input', e => { atosBusca = e.target.value; desenhar(); });
-  $('#atosFiltros').addEventListener('click', e => { const g = e.target.closest('[data-g]')?.dataset.g; if (g) { atosGrupo = g; desenhar(); } });
-  $('#atosLista').addEventListener('click', e => { const i = e.target.closest('[data-lancar]')?.dataset.lancar; if (i !== undefined) { pzPreAto = Number(i); location.hash = '#/prazos'; } });
-  desenhar();
-}
-
 async function paginaPrazos() {
   mostrarView('prazos');
   const hoje = PZ.hoje();
   outra().innerHTML = `
     <div class="cabecalho"><div><h1>Prazos</h1>
-      <div class="sub">Data fatal em dias úteis, com feriados e recesso. Cada prazo segue sozinho para o Google Agenda, com aviso 2 dias e 1 dia antes. Confira sempre a data fatal.</div></div></div>
+      <div class="sub">As publicações novas viram prazo sozinhas, com processo, vara, cliente e data fatal em dias úteis, e seguem para o Google Agenda. Confira sempre a data fatal nos autos.</div></div></div>
     <div id="pzMsg"></div>
+    <details class="pz-manual"><summary>Lançar prazo manualmente (escolha o ato)</summary>
     <form id="pzForm" class="perfil pz-form">
       <label>Ato<select id="pzAto">${[...new Set(PZ_ATOS.map(a => a[2]))].map(g => `<optgroup label="${esc(g)}">${PZ_ATOS.map((a, i) => a[2] === g ? `<option value="${i}">${esc(a[0])}</option>` : '').join('')}</optgroup>`).join('')}</select></label>
       <label>Dias úteis<input id="pzDias" type="number" min="1" max="365" value="${PZ_ATOS[pzPreAto ?? 0][1]}"></label>
@@ -1416,7 +1393,7 @@ async function paginaPrazos() {
       <div class="pz-previa" id="pzPrevia"></div>
       <button class="btn primario" id="pzSalvar">Calcular e salvar</button>
       <div class="erro" id="pzErro" style="flex-basis:100%;margin:0"></div>
-    </form>
+    </form></details>
     <div class="barra-filtros" id="pzFiltros"></div>
     <div id="pzLista"></div>
     <details class="pz-feriados"><summary>Feriados municipais e dias sem expediente</summary>
