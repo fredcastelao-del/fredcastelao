@@ -190,6 +190,33 @@
     .busca { order: 3; flex-basis: 100%; max-width: none; }
     .marca small { display: none; }
   }
+  /* prazos */
+  .abas .chip.novo { margin-left: 6px; font-size: 11px; padding: 0 6px; background: var(--red); color: #fff; border-color: var(--red); }
+  .abas .chip[hidden] { display: none; }
+  .pz-form { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; padding: 14px 16px; }
+  .pz-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--quiet); flex: 1; min-width: 130px; }
+  .pz-form input, .pz-form select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font-size: 14px; }
+  .pz-form .pz-check { flex-direction: row; align-items: center; gap: 6px; min-width: 90px; flex: 0; color: var(--ink); font-size: 14px; white-space: nowrap; }
+  .pz-previa { flex-basis: 100%; font-size: 14px; min-height: 1.2em; }
+  .pz-card { display: flex; gap: 16px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; box-shadow: var(--shadow); }
+  .pz-card.pz-alerta { border-left-color: var(--amber); background: var(--amber-soft); }
+  .pz-card.pz-urgente { border-left-color: var(--red); }
+  .pz-card.pz-sem { border-left-color: var(--quiet); border-style: dashed; }
+  .pz-card.pz-feito { opacity: .65; }
+  .pz-esq { min-width: 112px; }
+  .pz-data { font-size: 22px; font-weight: 700; color: var(--navy); }
+  .pz-card.pz-urgente .pz-data { color: var(--red); }
+  .pz-meio { flex: 1; min-width: 0; }
+  .pz-meio h3 { margin: 0 0 4px; font-size: 16px; }
+  .pz-acoes { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .pz-acoes .btn { white-space: nowrap; }
+  .pz-texto { margin-top: 6px; font-size: 13px; color: var(--quiet); }
+  .pz-texto div { margin-top: 6px; white-space: pre-wrap; }
+  .pz-editar { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .pz-feriados { margin: 22px 0; }
+  .pz-feriados summary { cursor: pointer; color: var(--quiet); font-size: 14px; }
+  .pz-fer { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 14px; }
+  @media (max-width: 640px) { .pz-card { flex-direction: column; gap: 8px; } .pz-acoes { flex-direction: row; flex-wrap: wrap; } }
 </style>
 </head>
 <body>
@@ -222,7 +249,7 @@
         <img class="logo-mini" src="marca-dagua.png" alt="">
         <div>App Processos<small>Castelão Advocacia</small></div>
       </div>
-      <nav class="abas"><a href="#/" data-aba="intimacoes">Intimações</a><a href="#/processos" data-aba="processos">Processos</a><a href="#/clientes" data-aba="clientes">Clientes</a></nav>
+      <nav class="abas"><a href="#/" data-aba="intimacoes">Intimações</a><a href="#/processos" data-aba="processos">Processos</a><a href="#/clientes" data-aba="clientes">Clientes</a><a href="#/prazos" data-aba="prazos">Prazos<span class="chip novo" id="badgePrazos" hidden></span></a></nav>
       <form class="busca" id="formBusca" role="search">
         <input id="q" type="search" placeholder="Nome da pessoa, CPF, número do processo ou palavra" aria-label="Buscar">
         <button type="submit">Buscar</button>
@@ -777,9 +804,11 @@ async function rotear() {
     if (rota === 'documento' && arg) return await paginaDocumento(arg);
     if (rota === 'processos') return await paginaProcessos(arg || 'acompanhados');
     if (rota === 'clientes') return await paginaClientes();
+    if (rota === 'prazos') return await paginaPrazos();
     if (rota === 'cliente' && arg) return await paginaCliente(Number(arg));
     mostrarView('intimacoes');
     await carregar();
+    atualizarBadgePrazos();
   } catch (e) {
     outra().innerHTML = `<div class="aviso alerta">${esc(e.message)}</div>`;
   }
@@ -1172,6 +1201,248 @@ function desenharProcesso(cnj, d) {
     setTimeout(() => atualizarProcesso(cnj), 900);
   };
   api('/api/clientes').then(r => { const dl = $('#dlClientes'); if (dl) dl.innerHTML = r.lista.map(c => `<option value="${esc(c.nome)}">`).join(''); }).catch(() => {});
+}
+
+// ================================================== PRAZOS
+// Cálculo em dias úteis (CPC), feriados, recesso de 20/12 a 20/01 e prazo em dobro.
+// Os prazos ficam na tabela prazos do Supabase e seguem sozinhos para o Google Agenda.
+const PZ = (() => {
+  const DIA = 86400000;
+  const paraData = s => { const [a, m, d] = s.split('-').map(Number); return new Date(Date.UTC(a, m - 1, d)); };
+  const paraISO = dt => dt.toISOString().slice(0, 10);
+  const soma = (s, n) => paraISO(new Date(paraData(s).getTime() + n * DIA));
+  const dois = n => String(n).padStart(2, '0');
+  let extras = new Set();
+  function pascoa(ano) {
+    const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+    return `${ano}-${dois(mes)}-${dois(dia)}`;
+  }
+  function feriados(ano) {
+    const p = pascoa(ano);
+    return new Set([`${ano}-01-01`, `${ano}-04-21`, `${ano}-05-01`, `${ano}-07-09`, `${ano}-09-07`, `${ano}-10-12`, `${ano}-11-02`,
+      `${ano}-11-15`, `${ano}-11-20`, `${ano}-12-25`, soma(p, -48), soma(p, -47), soma(p, -3), soma(p, -2), soma(p, 60)]);
+  }
+  const emRecesso = s => { const [, m, d] = s.split('-').map(Number); return (m === 12 && d >= 20) || (m === 1 && d <= 20); };
+  function ehDiaUtil(s) {
+    const dow = paraData(s).getUTCDay();
+    if (dow === 0 || dow === 6 || emRecesso(s) || extras.has(s)) return false;
+    return !feriados(Number(s.slice(0, 4))).has(s);
+  }
+  function proximoDiaUtil(s) { let d = soma(s, 1); while (!ehDiaUtil(d)) d = soma(d, 1); return d; }
+  function somaUteis(s, n) { let d = s; for (let i = 0; i < n; i++) d = proximoDiaUtil(d); return d; }
+  // dataDisponibilizacao: a publicação é no 1º dia útil seguinte; o prazo começa no dia útil depois dela.
+  // dataCiencia: usada no lugar quando a intimação é por portal e houve ciência.
+  function calcular({ dataDisponibilizacao, dataCiencia, dias, dobro }) {
+    const base = dataCiencia || proximoDiaUtil(dataDisponibilizacao);
+    const total = dobro ? dias * 2 : dias;
+    const fatal = somaUteis(base, total);
+    return { publicacao: base, inicio: proximoDiaUtil(base), total, fatal, alerta: soma(fatal, -2) };
+  }
+  const SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  const diaSemana = s => SEMANA[paraData(s).getUTCDay()];
+  const hoje = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-DD no fuso do aparelho
+  const diasAte = s => Math.round((paraData(s) - paraData(hoje())) / DIA);
+  return { calcular, ehDiaUtil, soma, diaSemana, hoje, diasAte, definirExtras: lista => { extras = new Set(lista); } };
+})();
+
+const PZ_ATOS = [
+  ['Contestação', 15], ['Réplica (impugnação à contestação)', 15], ['Apelação', 15], ['Contrarrazões de apelação', 15],
+  ['Recurso especial', 15], ['Recurso extraordinário', 15], ['Agravo de instrumento', 15], ['Agravo interno', 15],
+  ['Embargos de declaração', 5], ['Recurso inominado (Juizado)', 10], ['Manifestação (prazo geral)', 5],
+  ['Pagamento (cumprimento de sentença)', 15], ['Impugnação ao cumprimento de sentença', 15], ['Outro (informe os dias)', 5],
+];
+
+async function rest(caminho, opcoes = {}) {
+  const token = await tokenValido();
+  if (!token) { await iniciar(); throw new Error('Sessão encerrada. Entre de novo.'); }
+  const r = await fetch(NUVEM.url + '/rest/v1' + caminho, {
+    ...opcoes,
+    headers: { apikey: NUVEM.chave, authorization: 'Bearer ' + token, 'content-type': 'application/json', prefer: 'return=representation', ...(opcoes.headers || {}) },
+  });
+  const txt = await r.text(); let corpo = null; try { corpo = txt ? JSON.parse(txt) : null; } catch {}
+  if (!r.ok) throw new Error((corpo && (corpo.message || corpo.hint)) || `Erro ${r.status}`);
+  return corpo;
+}
+
+let pzFiltro = 'abertos', pzUltimoBadge = 0;
+async function atualizarBadgePrazos() {
+  if (Date.now() - pzUltimoBadge < 60000) return;
+  pzUltimoBadge = Date.now();
+  try {
+    const lista = await rest('/prazos?select=data_limite&feito=eq.false&data_limite=not.is.null&data_limite=lte.' + PZ.soma(PZ.hoje(), 2));
+    const b = $('#badgePrazos'); if (!b) return;
+    b.textContent = lista.length; b.hidden = !lista.length;
+  } catch {}
+}
+
+const pzNumeroDigitos = n => String(n || '').replace(/\D/g, '');
+function pzRotuloVence(d) {
+  const n = PZ.diasAte(d);
+  if (n < 0) return `vencido há ${-n} dia${n === -1 ? '' : 's'}`;
+  if (n === 0) return 'vence hoje';
+  if (n === 1) return 'vence amanhã';
+  return `vence em ${n} dias`;
+}
+function pzCartao(p) {
+  const n = p.data_limite ? PZ.diasAte(p.data_limite) : null;
+  const classe = n === null ? 'pz-sem' : p.feito ? 'pz-feito' : n <= 0 ? 'pz-urgente' : n <= 2 ? 'pz-alerta' : '';
+  const dig = pzNumeroDigitos(p.numero_processo);
+  const proc = p.numero_processo ? (dig.length === 20 ? `<a href="#/processo/${dig}">${esc(p.numero_processo)}</a>` : esc(p.numero_processo)) : 'Processo não informado';
+  const podeRecalcular = p.dias && (p.data_disponibilizacao || p.data_publicacao);
+  return `<article class="pz-card ${classe}" data-id="${esc(p.id)}">
+    <div class="pz-esq">
+      ${p.data_limite ? `<div class="pz-data">${dataBR(p.data_limite)}</div><div class="sub">${PZ.diaSemana(p.data_limite)}${p.feito ? '' : ' · ' + pzRotuloVence(p.data_limite)}</div>`
+        : `<div class="pz-data" style="font-size:15px">Sem data</div><div class="sub">abrir os autos</div>`}
+    </div>
+    <div class="pz-meio">
+      <h3>${esc(p.titulo)}</h3>
+      <div class="proc-meta"><span>${proc}</span>${p.vara ? `<span>${esc(p.vara)}</span>` : ''}</div>
+      <div class="proc-meta">
+        ${p.dobro ? '<span class="chip area">em dobro</span>' : ''}
+        ${p.dias ? `<span class="sub">${p.dobro ? p.dias * 2 : p.dias} dias úteis</span>` : ''}
+        ${p.revisar ? `<span class="chip" style="background:var(--amber-soft);color:var(--amber);border-color:var(--amber)">conferir</span>` : ''}
+        ${p.data_limite && !p.feito ? (p.calendar_event_id ? '<span class="sub">na agenda</span>' : '<span class="sub">indo para a agenda</span>') : ''}
+      </div>
+      ${p.revisar && p.motivo_revisao ? `<div class="sub" style="margin-top:4px">${esc(p.motivo_revisao)}</div>` : ''}
+      ${p.observacao ? `<details class="pz-texto"><summary>Ver o texto da publicação</summary><div>${esc(p.observacao)}</div></details>` : ''}
+      <div class="pz-editar" hidden>
+        <label class="sub">Data fatal <input type="date" class="pz-nova-data" value="${esc(p.data_limite || '')}"></label>
+        <button class="btn primario" data-pz="salvar-data">Salvar data</button>
+        <button class="btn" data-pz="cancelar">Cancelar</button>
+      </div>
+    </div>
+    <div class="pz-acoes">
+      ${p.feito ? '<button class="btn" data-pz="reabrir">Reabrir</button>' : `
+        <button class="btn primario" data-pz="cumprido">Cumprido</button>
+        ${p.revisar ? '<button class="btn" data-pz="confirmar">Conferido</button>' : ''}
+        <button class="btn" data-pz="data">${p.data_limite ? 'Alterar data' : 'Informar data'}</button>
+        ${podeRecalcular ? `<button class="btn" data-pz="dobro">${p.dobro ? 'Tirar o dobro' : 'Contar em dobro'}</button>` : ''}`}
+      <button class="btn" data-pz="excluir" style="color:var(--red)">Excluir</button>
+    </div>
+  </article>`;
+}
+
+async function paginaPrazos() {
+  mostrarView('prazos');
+  const hoje = PZ.hoje();
+  outra().innerHTML = `
+    <div class="cabecalho"><div><h1>Prazos</h1>
+      <div class="sub">Data fatal em dias úteis, com feriados e recesso. Cada prazo segue sozinho para o Google Agenda, com aviso 2 dias e 1 dia antes. Confira sempre a data fatal.</div></div></div>
+    <div id="pzMsg"></div>
+    <form id="pzForm" class="perfil pz-form">
+      <label>Ato<select id="pzAto">${PZ_ATOS.map(([n, d], i) => `<option value="${i}">${esc(n)}</option>`).join('')}</select></label>
+      <label>Dias úteis<input id="pzDias" type="number" min="1" max="365" value="${PZ_ATOS[0][1]}"></label>
+      <label>Base da contagem<select id="pzBase"><option value="djen">Disponibilização no DJEN</option><option value="ciencia">Ciência / leitura no portal</option></select></label>
+      <label>Data<input id="pzDataBase" type="date" value="${hoje}"></label>
+      <label>Processo<input id="pzProc" placeholder="Número do processo" inputmode="numeric"></label>
+      <label>Vara<input id="pzVara" placeholder="Vara ou juízo"></label>
+      <label class="pz-check"><input id="pzDobro" type="checkbox"> Em dobro</label>
+      <div class="pz-previa" id="pzPrevia"></div>
+      <button class="btn primario" id="pzSalvar">Calcular e salvar</button>
+      <div class="erro" id="pzErro" style="flex-basis:100%;margin:0"></div>
+    </form>
+    <div class="barra-filtros" id="pzFiltros"></div>
+    <div id="pzLista"></div>
+    <details class="pz-feriados"><summary>Feriados municipais e dias sem expediente</summary>
+      <div class="sub" style="margin:8px 0">O cálculo já considera os feriados nacionais, o de 9 de julho, Carnaval, Semana Santa e Corpus Christi, além do recesso de 20/12 a 20/01. Acrescente aqui feriados municipais ou dias que o tribunal declarou sem expediente.</div>
+      <form id="pzFerForm" style="display:flex;gap:8px;flex-wrap:wrap"><input type="date" id="pzFerData" required><input id="pzFerDesc" placeholder="Descrição (ex.: aniversário de São Vicente)" required style="flex:1;min-width:200px"><button class="btn">Acrescentar</button></form>
+      <div id="pzFerLista" style="margin-top:8px"></div>
+    </details>`;
+
+  const atoSel = $('#pzAto'), dias = $('#pzDias');
+  atoSel.addEventListener('change', () => { dias.value = PZ_ATOS[Number(atoSel.value)][1]; previa(); });
+  const lerForm = () => ({ dias: Number(dias.value), dobro: $('#pzDobro').checked, base: $('#pzBase').value, data: $('#pzDataBase').value });
+  function calcularForm() {
+    const f = lerForm();
+    if (!f.data || !(f.dias > 0)) return null;
+    return { f, r: PZ.calcular({ dataDisponibilizacao: f.base === 'djen' ? f.data : null, dataCiencia: f.base === 'ciencia' ? f.data : null, dias: f.dias, dobro: f.dobro }) };
+  }
+  function previa() {
+    const c = calcularForm();
+    $('#pzPrevia').innerHTML = c ? `Data fatal: <b>${dataBR(c.r.fatal)}</b> (${PZ.diaSemana(c.r.fatal)}). A contagem começa em ${dataBR(c.r.inicio)} e são ${c.r.total} dias úteis.` : '';
+  }
+  ['pzDias', 'pzBase', 'pzDataBase', 'pzDobro'].forEach(id => $('#' + id).addEventListener('input', previa));
+  previa();
+
+  async function carregarFeriados() {
+    const l = await rest('/feriados_extras?select=data,descricao&order=data.asc');
+    PZ.definirExtras(l.map(x => x.data));
+    $('#pzFerLista').innerHTML = l.length ? l.map(x => `<div class="pz-fer"><span>${dataBR(x.data)} · ${esc(x.descricao)}</span><button class="btn" data-fer="${esc(x.data)}">Remover</button></div>`).join('') : '<div class="sub">Nenhum acrescentado ainda.</div>';
+  }
+  $('#pzFerForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    try { await rest('/feriados_extras', { method: 'POST', body: JSON.stringify({ data: $('#pzFerData').value, descricao: $('#pzFerDesc').value.trim() }) }); $('#pzFerDesc').value = ''; await carregarFeriados(); previa(); }
+    catch (err) { $('#pzMsg').innerHTML = `<div class="aviso alerta">${esc(err.message)}</div>`; }
+  });
+  $('#pzFerLista').addEventListener('click', async e => {
+    const d = e.target.closest('[data-fer]')?.dataset.fer; if (!d) return;
+    await rest('/feriados_extras?data=eq.' + d, { method: 'DELETE' }); await carregarFeriados(); previa();
+  });
+
+  let todos = [];
+  const desenhar = () => {
+    const nAbertos = todos.filter(p => !p.feito && p.data_limite).length;
+    const nConferir = todos.filter(p => !p.feito && p.revisar).length;
+    const nSem = todos.filter(p => !p.feito && !p.data_limite).length;
+    const nFeitos = todos.filter(p => p.feito).length;
+    $('#pzFiltros').innerHTML = [['abertos', 'Abertos', nAbertos], ['conferir', 'Conferir', nConferir], ['sem', 'Sem data', nSem], ['feitos', 'Cumpridos', nFeitos]]
+      .map(([k, n, q]) => `<button class="pilula ${k === pzFiltro ? 'ativa' : ''}" data-filtro="${k}">${n}<small>${q}</small></button>`).join('');
+    let l = todos;
+    if (pzFiltro === 'abertos') l = todos.filter(p => !p.feito && p.data_limite);
+    else if (pzFiltro === 'conferir') l = todos.filter(p => !p.feito && p.revisar);
+    else if (pzFiltro === 'sem') l = todos.filter(p => !p.feito && !p.data_limite);
+    else l = todos.filter(p => p.feito).sort((a, b) => String(b.feito_em || '').localeCompare(String(a.feito_em || ''))).slice(0, 60);
+    if (pzFiltro !== 'feitos') l = [...l].sort((a, b) => String(a.data_limite || '9999').localeCompare(String(b.data_limite || '9999')));
+    $('#pzLista').innerHTML = l.length ? l.map(pzCartao).join('') : `<div class="vazio">${pzFiltro === 'abertos' ? 'Nenhum prazo aberto. Use o formulário acima para acrescentar um.' : 'Nada por aqui.'}</div>`;
+    const b = $('#badgePrazos'); if (b) { const u = todos.filter(p => !p.feito && p.data_limite && PZ.diasAte(p.data_limite) <= 2).length; b.textContent = u; b.hidden = !u; }
+  };
+  const carregar = async () => { todos = await rest('/prazos?select=*&order=data_limite.asc.nullslast&limit=500'); desenhar(); };
+
+  $('#pzFiltros').addEventListener('click', e => { const k = e.target.closest('[data-filtro]')?.dataset.filtro; if (k) { pzFiltro = k; desenhar(); } });
+  $('#pzForm').addEventListener('submit', async e => {
+    e.preventDefault(); $('#pzErro').textContent = '';
+    const c = calcularForm(); if (!c) { $('#pzErro').textContent = 'Informe a data e os dias.'; return; }
+    const idx = Number(atoSel.value);
+    const titulo = PZ_ATOS[idx][0].replace(/ \(informe os dias\)/, '');
+    try {
+      await rest('/prazos', { method: 'POST', body: JSON.stringify({
+        titulo, ato: titulo, dias: c.f.dias, dobro: c.f.dobro, data_disponibilizacao: c.f.base === 'djen' ? c.f.data : null,
+        data_publicacao: c.r.publicacao, data_inicio: c.r.inicio, data_limite: c.r.fatal, data_alerta: c.r.alerta, origem: 'manual',
+        numero_processo: $('#pzProc').value.trim() || null, vara: $('#pzVara').value.trim() || null,
+      }) });
+      $('#pzProc').value = ''; $('#pzVara').value = '';
+      $('#pzMsg').innerHTML = `<div class="aviso info">Prazo salvo: vence em ${dataBR(c.r.fatal)}. Em poucos minutos ele aparece no Google Agenda.</div>`;
+      await carregar();
+    } catch (err) { $('#pzErro').textContent = err.message; }
+  });
+  $('#pzLista').addEventListener('click', async e => {
+    const bt = e.target.closest('[data-pz]'); if (!bt) return;
+    const card = bt.closest('.pz-card'), id = card.dataset.id, p = todos.find(x => x.id === id), acao = bt.dataset.pz;
+    const salvar = async corpo => { await rest('/prazos?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(corpo) }); await carregar(); };
+    try {
+      if (acao === 'cumprido') await salvar({ feito: true, feito_em: new Date().toISOString() });
+      else if (acao === 'reabrir') await salvar({ feito: false, feito_em: null });
+      else if (acao === 'confirmar') await salvar({ revisar: false });
+      else if (acao === 'data') { card.querySelector('.pz-editar').hidden = false; }
+      else if (acao === 'cancelar') { card.querySelector('.pz-editar').hidden = true; }
+      else if (acao === 'salvar-data') { const v = card.querySelector('.pz-nova-data').value; if (v) await salvar({ data_limite: v, data_alerta: PZ.soma(v, -2), revisar: false }); }
+      else if (acao === 'dobro') {
+        const novo = !p.dobro;
+        const r = PZ.calcular({ dataDisponibilizacao: p.data_disponibilizacao, dataCiencia: p.data_disponibilizacao ? null : p.data_publicacao, dias: p.dias, dobro: novo });
+        await salvar({ dobro: novo, data_limite: r.fatal, data_alerta: r.alerta, data_inicio: r.inicio, data_publicacao: r.publicacao });
+      }
+      else if (acao === 'excluir') {
+        if (!confirm('Excluir este prazo?')) return;
+        if (p.calendar_event_id) { await salvar({ feito: true, feito_em: new Date().toISOString() }); $('#pzMsg').innerHTML = '<div class="aviso info">O prazo saiu da agenda e ficou em Cumpridos. Ele some de vez depois que a agenda for atualizada.</div>'; }
+        else { await rest('/prazos?id=eq.' + id, { method: 'DELETE' }); await carregar(); }
+      }
+    } catch (err) { $('#pzMsg').innerHTML = `<div class="aviso alerta">${esc(err.message)}</div>`; }
+  });
+  await carregarFeriados();
+  await carregar();
 }
 
 iniciar();
