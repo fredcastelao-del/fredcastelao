@@ -1062,7 +1062,7 @@ async function paginaCliente(id) {
         <div class="largo"><label>Nome</label><input id="cNome" value="${esc(c.nome)}"></div>
         <div><label>CPF/CNPJ</label><input id="cDoc" value="${esc(c.cpf_cnpj ? fmtDoc(c.cpf_cnpj) : '')}" inputmode="numeric"></div>
         <div><label>Telefone</label><input id="cTel" value="${esc(c.telefone || '')}"></div>
-        <div><label>Senha do Meu INSS</label><div style="display:flex;gap:6px"><input id="cSenha" type="password" autocomplete="new-password" value="${esc(dc.senha_meu_inss || '')}" style="flex:1;min-width:0"><button type="button" class="btn" id="btnVerSenha">Mostrar</button><button type="button" class="btn" id="btnCopiarSenha">Copiar</button></div></div>
+        <div><label>Senha do Meu INSS</label><div style="display:flex;gap:6px"><input id="cSenha" type="password" autocomplete="new-password" value="${esc(dc.senha_meu_inss || '')}" style="flex:1;min-width:0"><button type="button" class="btn" id="btnVerSenha">Mostrar</button></div></div>
         <div><label>Tipo de cliente</label><select id="cTipo">${opcoesCli(TIPOS_CLI, dc.tipo, 'Não informado')}</select></div>
         <div><label>Situação do processo</label><select id="cSit">${opcoesCli(SIT_CLI, dc.situacao, 'Não informada')}</select></div>
         <div class="largo"><label>Observações</label><textarea id="cObs" rows="3">${esc(c.observacoes || '')}</textarea></div>
@@ -1088,7 +1088,6 @@ async function paginaCliente(id) {
     } catch (err) { $('#cliMsg').textContent = err.message; }
   };
   $('#btnVerSenha').onclick = () => { const i = $('#cSenha'); i.type = i.type === 'password' ? 'text' : 'password'; $('#btnVerSenha').textContent = i.type === 'password' ? 'Mostrar' : 'Ocultar'; };
-  $('#btnCopiarSenha').onclick = async () => { try { await navigator.clipboard.writeText($('#cSenha').value); $('#cliMsg').textContent = 'Senha copiada.'; } catch { $('#cliMsg').textContent = 'Não consegui copiar. Use Mostrar.'; } };
   $('#btnExcluirCli').onclick = async () => {
     if (!confirm(`Excluir a ficha de ${c.nome}? Os processos continuam no app, só deixam de ter cliente vinculado.`)) return;
     await api('/api/clientes/' + id, { method: 'DELETE', body: '{}' });
