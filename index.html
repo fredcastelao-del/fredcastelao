@@ -1007,9 +1007,9 @@ const TIPOS_CLI = { particular: 'Particular', defensoria: 'Nomeado pela Defensor
 const SIT_CLI = { andamento: 'Em andamento', arquivado: 'Arquivado' };
 const opcoesCli = (obj, atual, vazio) => `<option value="">${vazio}</option>` + Object.entries(obj).map(([k, n]) => `<option value="${k}" ${atual === k ? 'selected' : ''}>${n}</option>`).join('');
 const chipCli = (tipo, sit) => `${tipo && TIPOS_CLI[tipo] ? `<span class="chip ${tipo === 'defensoria' ? 'area' : ''}">${TIPOS_CLI[tipo]}</span>` : ''}${sit && SIT_CLI[sit] ? `<span class="chip" ${sit === 'arquivado' ? 'style="background:var(--amber-soft);color:var(--amber)"' : ''}>${SIT_CLI[sit]}</span>` : ''}`;
-async function gravarDadosCliente(id, tipo, situacao) {
+async function gravarDadosCliente(id, tipo, situacao, senha) {
   await rest('/cliente_dados?on_conflict=cliente_id', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=representation' },
-    body: JSON.stringify({ cliente_id: id, tipo: tipo || null, situacao: situacao || null, atualizado_em: new Date().toISOString() }) });
+    body: JSON.stringify({ cliente_id: id, tipo: tipo || null, situacao: situacao || null, ...(senha !== undefined ? { senha_meu_inss: senha || null } : {}), atualizado_em: new Date().toISOString() }) });
 }
 
 async function paginaClientes() {
@@ -1050,7 +1050,7 @@ async function paginaCliente(id) {
   mostrarView('clientes');
   const r = await api('/api/clientes/' + id);
   const c = r.cliente;
-  let dc = {}; try { dc = (await rest('/cliente_dados?select=tipo,situacao&cliente_id=eq.' + id))[0] || {}; } catch {}
+  let dc = {}; try { dc = (await rest('/cliente_dados?select=tipo,situacao,senha_meu_inss&cliente_id=eq.' + id))[0] || {}; } catch {}
   outra().innerHTML = `
     <a class="voltar" href="#/clientes">Clientes</a>
     <section class="perfil" style="display:block">
@@ -1062,7 +1062,7 @@ async function paginaCliente(id) {
         <div class="largo"><label>Nome</label><input id="cNome" value="${esc(c.nome)}"></div>
         <div><label>CPF/CNPJ</label><input id="cDoc" value="${esc(c.cpf_cnpj ? fmtDoc(c.cpf_cnpj) : '')}" inputmode="numeric"></div>
         <div><label>Telefone</label><input id="cTel" value="${esc(c.telefone || '')}"></div>
-        <div><label>E-mail</label><input id="cEmail" value="${esc(c.email || '')}"></div>
+        <div><label>Senha do Meu INSS</label><div style="display:flex;gap:6px"><input id="cSenha" type="password" autocomplete="new-password" value="${esc(dc.senha_meu_inss || '')}" style="flex:1;min-width:0"><button type="button" class="btn" id="btnVerSenha">Mostrar</button><button type="button" class="btn" id="btnCopiarSenha">Copiar</button></div></div>
         <div><label>Tipo de cliente</label><select id="cTipo">${opcoesCli(TIPOS_CLI, dc.tipo, 'Não informado')}</select></div>
         <div><label>Situação do processo</label><select id="cSit">${opcoesCli(SIT_CLI, dc.situacao, 'Não informada')}</select></div>
         <div class="largo"><label>Observações</label><textarea id="cObs" rows="3">${esc(c.observacoes || '')}</textarea></div>
@@ -1082,11 +1082,13 @@ async function paginaCliente(id) {
     ${r.processos.map(p => cartaoProcesso(p, false)).join('') || '<div class="vazio">Nenhum processo vinculado ainda.</div>'}`;
   $('#btnSalvarCli').onclick = async () => {
     try {
-      await api('/api/clientes/' + id, { method: 'PATCH', body: JSON.stringify({ nome: $('#cNome').value, cpf_cnpj: $('#cDoc').value, telefone: $('#cTel').value, email: $('#cEmail').value, observacoes: $('#cObs').value }) });
-      await gravarDadosCliente(id, $('#cTipo').value, $('#cSit').value);
+      await api('/api/clientes/' + id, { method: 'PATCH', body: JSON.stringify({ nome: $('#cNome').value, cpf_cnpj: $('#cDoc').value, telefone: $('#cTel').value, observacoes: $('#cObs').value }) });
+      await gravarDadosCliente(id, $('#cTipo').value, $('#cSit').value, $('#cSenha').value);
       $('#cliMsg').textContent = 'Salvo.';
     } catch (err) { $('#cliMsg').textContent = err.message; }
   };
+  $('#btnVerSenha').onclick = () => { const i = $('#cSenha'); i.type = i.type === 'password' ? 'text' : 'password'; $('#btnVerSenha').textContent = i.type === 'password' ? 'Mostrar' : 'Ocultar'; };
+  $('#btnCopiarSenha').onclick = async () => { try { await navigator.clipboard.writeText($('#cSenha').value); $('#cliMsg').textContent = 'Senha copiada.'; } catch { $('#cliMsg').textContent = 'Não consegui copiar. Use Mostrar.'; } };
   $('#btnExcluirCli').onclick = async () => {
     if (!confirm(`Excluir a ficha de ${c.nome}? Os processos continuam no app, só deixam de ter cliente vinculado.`)) return;
     await api('/api/clientes/' + id, { method: 'DELETE', body: '{}' });
