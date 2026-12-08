@@ -249,7 +249,7 @@
         <img class="logo-mini" src="marca-dagua.png" alt="">
         <div>App Processos<small>Castelão Advocacia</small></div>
       </div>
-      <nav class="abas"><a href="#/" data-aba="intimacoes">Intimações</a><a href="#/processos" data-aba="processos">Processos</a><a href="#/clientes" data-aba="clientes">Clientes</a><a href="#/prazos" data-aba="prazos">Prazos<span class="chip novo" id="badgePrazos" hidden></span></a></nav>
+      <nav class="abas"><a href="#/" data-aba="intimacoes">Intimações</a><a href="#/processos" data-aba="processos">Processos</a><a href="#/clientes" data-aba="clientes">Clientes</a><a href="#/atos" data-aba="atos">Atos</a><a href="#/prazos" data-aba="prazos">Prazos<span class="chip novo" id="badgePrazos" hidden></span></a></nav>
       <form class="busca" id="formBusca" role="search">
         <input id="q" type="search" placeholder="Nome da pessoa, CPF, número do processo ou palavra" aria-label="Buscar">
         <button type="submit">Buscar</button>
@@ -805,6 +805,7 @@ async function rotear() {
     if (rota === 'processos') return await paginaProcessos(arg || 'acompanhados');
     if (rota === 'clientes') return await paginaClientes();
     if (rota === 'prazos') return await paginaPrazos();
+    if (rota === 'atos') return await paginaAtos();
     if (rota === 'cliente' && arg) return await paginaCliente(Number(arg));
     mostrarView('intimacoes');
     await carregar();
@@ -1249,10 +1250,55 @@ const PZ = (() => {
 })();
 
 const PZ_ATOS = [
-  ['Contestação', 15], ['Réplica (impugnação à contestação)', 15], ['Apelação', 15], ['Contrarrazões de apelação', 15],
-  ['Recurso especial', 15], ['Recurso extraordinário', 15], ['Agravo de instrumento', 15], ['Agravo interno', 15],
-  ['Embargos de declaração', 5], ['Recurso inominado (Juizado)', 10], ['Manifestação (prazo geral)', 5],
-  ['Pagamento (cumprimento de sentença)', 15], ['Impugnação ao cumprimento de sentença', 15], ['Outro (informe os dias)', 5],
+  // [nome, dias úteis, grupo, base legal]
+  ['Contestação',15,'Primeiro grau (CPC)','CPC art. 335'],
+  ['Réplica (impugnação à contestação)',15,'Primeiro grau (CPC)','CPC arts. 350 e 351'],
+  ['Resposta à reconvenção',15,'Primeiro grau (CPC)','CPC art. 343, §1º'],
+  ['Emendar a inicial',15,'Primeiro grau (CPC)','CPC art. 321'],
+  ['Manifestação sobre documentos juntados',15,'Primeiro grau (CPC)','CPC art. 437, §1º'],
+  ['Manifestação sobre laudo pericial',15,'Primeiro grau (CPC)','CPC art. 477, §1º'],
+  ['Quesitos e assistente técnico',15,'Primeiro grau (CPC)','CPC art. 465, §1º'],
+  ['Alegações finais (memoriais)',15,'Primeiro grau (CPC)','CPC art. 364, §2º'],
+  ['Impugnação à gratuidade de justiça',15,'Primeiro grau (CPC)','CPC art. 100'],
+  ['Incidente de desconsideração (resposta)',15,'Primeiro grau (CPC)','CPC art. 135'],
+  ['Exceção de impedimento ou suspeição',15,'Primeiro grau (CPC)','CPC art. 146'],
+  ['Embargos de terceiro (contestação)',15,'Primeiro grau (CPC)','CPC art. 679'],
+  ['Embargos à ação monitória',15,'Primeiro grau (CPC)','CPC art. 702'],
+  ['Manifestação geral (prazo do juiz)',5,'Primeiro grau (CPC)','CPC art. 218, §3º'],
+  ['Primeiras declarações (inventário)',20,'Família e sucessões','CPC art. 620'],
+  ['Impugnação às primeiras declarações',15,'Família e sucessões','CPC art. 627'],
+  ['Pagamento de alimentos (execução, 3 dias)',3,'Família e sucessões','CPC art. 528, §3º'],
+  ['Cumprimento de sentença: pagamento voluntário',15,'Execução e cumprimento','CPC art. 523'],
+  ['Impugnação ao cumprimento de sentença',15,'Execução e cumprimento','CPC art. 525'],
+  ['Pagamento em execução de título extrajudicial',3,'Execução e cumprimento','CPC art. 829'],
+  ['Embargos à execução',15,'Execução e cumprimento','CPC art. 915'],
+  ['Embargos à execução fiscal',30,'Execução e cumprimento','Lei 6.830 art. 16'],
+  ['Embargos de declaração',5,'Recursos (CPC)','CPC art. 1.023'],
+  ['Apelação',15,'Recursos (CPC)','CPC arts. 1.003, §5º e 1.009'],
+  ['Contrarrazões de apelação',15,'Recursos (CPC)','CPC art. 1.010, §1º'],
+  ['Agravo de instrumento',15,'Recursos (CPC)','CPC arts. 1.015 e 1.003, §5º'],
+  ['Contraminuta de agravo de instrumento',15,'Recursos (CPC)','CPC art. 1.019, II'],
+  ['Agravo interno',15,'Recursos (CPC)','CPC art. 1.021'],
+  ['Contrarrazões de agravo interno',15,'Recursos (CPC)','CPC art. 1.021, §2º'],
+  ['Recurso especial',15,'Recursos (CPC)','CPC art. 1.029'],
+  ['Contrarrazões de recurso especial',15,'Recursos (CPC)','CPC art. 1.030'],
+  ['Recurso extraordinário',15,'Recursos (CPC)','CPC art. 1.029'],
+  ['Contrarrazões de recurso extraordinário',15,'Recursos (CPC)','CPC art. 1.030'],
+  ['Agravo em recurso especial ou extraordinário',15,'Recursos (CPC)','CPC art. 1.042'],
+  ['Embargos de divergência',15,'Recursos (CPC)','CPC art. 1.043'],
+  ['Recurso ordinário constitucional',15,'Recursos (CPC)','CPC art. 1.027'],
+  ['Complementar o preparo recursal',5,'Recursos (CPC)','CPC art. 1.007, §§2º e 4º'],
+  ['Recurso inominado',10,'Juizados Especiais','Lei 9.099 art. 42'],
+  ['Contrarrazões de recurso inominado',10,'Juizados Especiais','Lei 9.099 art. 42, §2º'],
+  ['Embargos de declaração (Juizado)',5,'Juizados Especiais','Lei 9.099 art. 49'],
+  ['Recurso extraordinário (Juizado)',15,'Juizados Especiais','CPC art. 1.003, §5º'],
+  ['Recurso inominado (JEF)',10,'Juizado Federal e previdenciário','Lei 10.259 art. 5º'],
+  ['Pedido de uniformização (JEF)',10,'Juizado Federal e previdenciário','Lei 10.259 art. 14'],
+  ['Recurso ordinário (Trabalho)',8,'Trabalhista','CLT art. 895'],
+  ['Agravo de petição (Trabalho)',8,'Trabalhista','CLT art. 897'],
+  ['Recurso de revista (Trabalho)',8,'Trabalhista','CLT art. 896'],
+  ['Impugnação aos cálculos (Trabalho)',10,'Trabalhista','CLT art. 879, §2º'],
+  ['Outro (informe os dias)',5,'Outro','Informe os dias úteis'],
 ];
 
 async function rest(caminho, opcoes = {}) {
@@ -1267,7 +1313,7 @@ async function rest(caminho, opcoes = {}) {
   return corpo;
 }
 
-let pzFiltro = 'abertos', pzUltimoBadge = 0;
+let pzFiltro = 'abertos', pzUltimoBadge = 0, pzPreAto = null;
 async function atualizarBadgePrazos() {
   if (Date.now() - pzUltimoBadge < 60000) return;
   pzUltimoBadge = Date.now();
@@ -1325,6 +1371,31 @@ function pzCartao(p) {
   </article>`;
 }
 
+let atosGrupo = 'Todos', atosBusca = '';
+async function paginaAtos() {
+  mostrarView('atos');
+  const grupos = ['Todos', ...new Set(PZ_ATOS.map(a => a[2]))];
+  outra().innerHTML = `
+    <div class="cabecalho"><div><h1>Atos e prazos</h1>
+      <div class="sub">Todos os atos com o prazo em dias úteis e a base legal. Use "Lançar prazo" para calcular a data fatal. Confira sempre o prazo no caso concreto: o juiz pode fixar prazo diferente, e prazos criminais correm em dias corridos (não calculados aqui).</div></div></div>
+    <input id="atosBusca" placeholder="Buscar ato (ex.: apelação, embargos, inventário)" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);margin-bottom:10px">
+    <div class="barra-filtros" id="atosFiltros"></div>
+    <div id="atosLista"></div>`;
+  const norm = t => nomeNorm(t);
+  const desenhar = () => {
+    $('#atosFiltros').innerHTML = grupos.map(g => `<button class="pilula ${g === atosGrupo ? 'ativa' : ''}" data-g="${esc(g)}">${esc(g)}</button>`).join('');
+    const q = norm(atosBusca);
+    const l = PZ_ATOS.map((a, i) => ({ a, i })).filter(({ a }) => (atosGrupo === 'Todos' || a[2] === atosGrupo) && (!q || norm(a[0] + ' ' + a[2] + ' ' + a[3]).includes(q)));
+    $('#atosLista').innerHTML = l.length ? `<table class="tabela"><thead><tr><th>Ato</th><th>Prazo</th><th>Base legal</th><th></th></tr></thead><tbody>` +
+      l.map(({ a, i }) => `<tr><td><b>${esc(a[0])}</b><div class="sub">${esc(a[2])}</div></td><td>${a[1]} dias úteis<div class="sub">${a[1] * 2} se em dobro</div></td><td class="sub">${esc(a[3])}</td><td><button class="btn primario" data-lancar="${i}">Lançar prazo</button></td></tr>`).join('') + '</tbody></table>'
+      : '<div class="vazio">Nenhum ato encontrado.</div>';
+  };
+  $('#atosBusca').addEventListener('input', e => { atosBusca = e.target.value; desenhar(); });
+  $('#atosFiltros').addEventListener('click', e => { const g = e.target.closest('[data-g]')?.dataset.g; if (g) { atosGrupo = g; desenhar(); } });
+  $('#atosLista').addEventListener('click', e => { const i = e.target.closest('[data-lancar]')?.dataset.lancar; if (i !== undefined) { pzPreAto = Number(i); location.hash = '#/prazos'; } });
+  desenhar();
+}
+
 async function paginaPrazos() {
   mostrarView('prazos');
   const hoje = PZ.hoje();
@@ -1333,8 +1404,8 @@ async function paginaPrazos() {
       <div class="sub">Data fatal em dias úteis, com feriados e recesso. Cada prazo segue sozinho para o Google Agenda, com aviso 2 dias e 1 dia antes. Confira sempre a data fatal.</div></div></div>
     <div id="pzMsg"></div>
     <form id="pzForm" class="perfil pz-form">
-      <label>Ato<select id="pzAto">${PZ_ATOS.map(([n, d], i) => `<option value="${i}">${esc(n)}</option>`).join('')}</select></label>
-      <label>Dias úteis<input id="pzDias" type="number" min="1" max="365" value="${PZ_ATOS[0][1]}"></label>
+      <label>Ato<select id="pzAto">${[...new Set(PZ_ATOS.map(a => a[2]))].map(g => `<optgroup label="${esc(g)}">${PZ_ATOS.map((a, i) => a[2] === g ? `<option value="${i}">${esc(a[0])}</option>` : '').join('')}</optgroup>`).join('')}</select></label>
+      <label>Dias úteis<input id="pzDias" type="number" min="1" max="365" value="${PZ_ATOS[pzPreAto ?? 0][1]}"></label>
       <label>Base da contagem<select id="pzBase"><option value="djen">Disponibilização no DJEN</option><option value="ciencia">Ciência / leitura no portal</option></select></label>
       <label>Data<input id="pzDataBase" type="date" value="${hoje}"></label>
       <label>Processo<input id="pzProc" placeholder="Número do processo" inputmode="numeric"></label>
@@ -1353,6 +1424,7 @@ async function paginaPrazos() {
     </details>`;
 
   const atoSel = $('#pzAto'), dias = $('#pzDias');
+  if (pzPreAto !== null) { atoSel.value = String(pzPreAto); pzPreAto = null; setTimeout(() => $('#pzDataBase').focus(), 50); }
   atoSel.addEventListener('change', () => { dias.value = PZ_ATOS[Number(atoSel.value)][1]; previa(); });
   const lerForm = () => ({ dias: Number(dias.value), dobro: $('#pzDobro').checked, base: $('#pzBase').value, data: $('#pzDataBase').value });
   function calcularForm() {
