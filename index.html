@@ -207,7 +207,8 @@
   .pz-data { font-size: 22px; font-weight: 700; color: var(--navy); }
   .pz-card.pz-urgente .pz-data { color: var(--red); }
   .pz-meio { flex: 1; min-width: 0; }
-  .pz-meio h3 { margin: 0 0 4px; font-size: 16px; }
+  .pz-meio h3 { margin: 0 0 2px; font-size: 16px; }
+  .pz-cli { font-weight: 600; color: var(--green); margin-bottom: 2px; }
   .pz-acoes { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
   .pz-acoes .btn { white-space: nowrap; }
   .pz-texto { margin-top: 6px; font-size: 13px; color: var(--quiet); }
@@ -1345,6 +1346,7 @@ function pzCartao(p) {
     </div>
     <div class="pz-meio">
       <h3>${esc(p.titulo)}</h3>
+      ${p.cliente_nome ? `<div class="pz-cli">${esc(p.cliente_nome)}</div>` : ''}
       <div class="proc-meta"><span>${proc}</span>${p.vara ? `<span>${esc(p.vara)}</span>` : ''}</div>
       <div class="proc-meta">
         ${p.dobro ? '<span class="chip area">em dobro</span>' : ''}
@@ -1408,7 +1410,7 @@ async function paginaPrazos() {
       <label>Dias úteis<input id="pzDias" type="number" min="1" max="365" value="${PZ_ATOS[pzPreAto ?? 0][1]}"></label>
       <label>Base da contagem<select id="pzBase"><option value="djen">Disponibilização no DJEN</option><option value="ciencia">Ciência / leitura no portal</option></select></label>
       <label>Data<input id="pzDataBase" type="date" value="${hoje}"></label>
-      <label>Processo<input id="pzProc" placeholder="Número do processo" inputmode="numeric"></label>
+      <label>Processo<input id="pzProc" placeholder="Número do processo (o cliente aparece depois de salvar)" inputmode="numeric"></label>
       <label>Vara<input id="pzVara" placeholder="Vara ou juízo"></label>
       <label class="pz-check"><input id="pzDobro" type="checkbox"> Em dobro</label>
       <div class="pz-previa" id="pzPrevia"></div>
