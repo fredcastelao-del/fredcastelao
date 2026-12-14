@@ -1007,10 +1007,11 @@ const TIPOS_CLI = { particular: 'Particular', defensoria: 'Nomeado pela Defensor
 const SIT_CLI = { andamento: 'Em andamento', arquivado: 'Arquivado' };
 const opcoesCli = (obj, atual, vazio) => `<option value="">${vazio}</option>` + Object.entries(obj).map(([k, n]) => `<option value="${k}" ${atual === k ? 'selected' : ''}>${n}</option>`).join('');
 const chipCli = (tipo, sit) => `${tipo && TIPOS_CLI[tipo] ? `<span class="chip ${tipo === 'defensoria' ? 'area' : ''}">${TIPOS_CLI[tipo]}</span>` : ''}${sit && SIT_CLI[sit] ? `<span class="chip" ${sit === 'arquivado' ? 'style="background:var(--amber-soft);color:var(--amber)"' : ''}>${SIT_CLI[sit]}</span>` : ''}`;
-async function gravarDadosCliente(id, tipo, situacao, senha) {
+async function gravarDadosCliente(id, tipo, situacao, senha, rep) {
   await rest('/cliente_dados?on_conflict=cliente_id', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=representation' },
-    body: JSON.stringify({ cliente_id: id, tipo: tipo || null, situacao: situacao || null, ...(senha !== undefined ? { senha_meu_inss: senha || null } : {}), atualizado_em: new Date().toISOString() }) });
+    body: JSON.stringify({ cliente_id: id, tipo: tipo || null, situacao: situacao || null, ...(senha !== undefined ? { senha_meu_inss: senha || null } : {}), ...(rep !== undefined ? { representante_legal: (rep || '').trim() || null } : {}), atualizado_em: new Date().toISOString() }) });
 }
+const semAcento = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 async function paginaClientes() {
   mostrarView('clientes');
@@ -1018,6 +1019,7 @@ async function paginaClientes() {
     <div class="cabecalho"><div><h1>Clientes</h1><div class="sub">Fichas dos clientes do escritório e os processos de cada um.</div></div></div>
     <form id="formNovoCliente" class="perfil" style="padding:14px 16px;gap:10px;flex-wrap:wrap;display:flex">
       <input id="ncNome" placeholder="Nome do novo cliente" style="flex:2;min-width:200px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">
+      <input id="ncRep" placeholder="Representante legal (se o cliente for menor ou incapaz)" style="flex:2;min-width:240px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">
       <input id="ncDoc" placeholder="CPF ou CNPJ" inputmode="numeric" style="flex:1;min-width:140px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">
       <input id="ncTel" placeholder="Telefone" style="flex:1;min-width:140px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">
       <select id="ncTipo" style="flex:1;min-width:170px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)">${opcoesCli(TIPOS_CLI, '', 'Tipo: particular ou Defensoria')}</select>
@@ -1025,13 +1027,19 @@ async function paginaClientes() {
       <button class="btn primario">Cadastrar</button>
       <div class="erro" id="ncErro" style="flex-basis:100%;margin:0"></div>
     </form>
-    <div class="barra-filtros"><input id="qCli" type="search" placeholder="Procurar por nome ou CPF" style="flex:1;max-width:360px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card)"></div>
+    <div class="barra-filtros"><input id="qCli" type="search" placeholder="Procurar por nome, representante legal ou CPF" style="flex:1;max-width:360px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card)"></div>
     <div id="listaClientes"></div>`;
   const desenhar = async () => {
-    const r = await api('/api/clientes?' + new URLSearchParams({ q: $('#qCli').value }));
-    let dados = {}; try { (await rest('/cliente_dados?select=cliente_id,tipo,situacao')).forEach(d => { dados[d.cliente_id] = d; }); } catch {}
+    const q = $('#qCli').value;
+    const r = await api('/api/clientes?' + new URLSearchParams({ q }));
+    let dados = {}; try { (await rest('/cliente_dados?select=cliente_id,tipo,situacao,representante_legal')).forEach(d => { dados[d.cliente_id] = d; }); } catch {}
+    if (q.trim()) {
+      const nq = semAcento(q.trim());
+      const extras = Object.values(dados).filter(d => d.representante_legal && semAcento(d.representante_legal).includes(nq) && !r.lista.some(c => c.id === d.cliente_id)).map(d => d.cliente_id);
+      if (extras.length) { try { const todos = await api('/api/clientes?' + new URLSearchParams({ q: '' })); r.lista = r.lista.concat(todos.lista.filter(c => extras.includes(c.id))); } catch {} }
+    }
     $('#listaClientes').innerHTML = r.lista.length ? `<table class="tabela"><tr><th>Cliente</th><th>Tipo e situação</th><th>CPF/CNPJ</th><th>Telefone</th><th>Processos</th><th>Última publicação</th></tr>${r.lista.map(c =>
-      `<tr><td><a href="#/cliente/${c.id}">${esc(c.nome)}</a></td><td>${chipCli(dados[c.id]?.tipo, dados[c.id]?.situacao)}</td><td>${c.cpf_cnpj ? fmtDoc(c.cpf_cnpj) : ''}</td><td>${esc(c.telefone || '')}</td><td>${c.processos}</td><td>${dataBR(c.ultima_publicacao)}</td></tr>`).join('')}</table>`
+      `<tr><td><a href="#/cliente/${c.id}">${esc(c.nome)}</a>${dados[c.id]?.representante_legal ? `<div class="sub" style="font-size:12px">Rep. legal: ${esc(dados[c.id].representante_legal)}</div>` : ''}</td><td>${chipCli(dados[c.id]?.tipo, dados[c.id]?.situacao)}</td><td>${c.cpf_cnpj ? fmtDoc(c.cpf_cnpj) : ''}</td><td>${esc(c.telefone || '')}</td><td>${c.processos}</td><td>${dataBR(c.ultima_publicacao)}</td></tr>`).join('')}</table>`
       : `<div class="vazio">${$('#qCli').value ? 'Nenhum cliente com esse nome.' : 'Nenhum cliente cadastrado ainda. Cadastre acima ou informe o cliente na página de um processo.'}</div>`;
   };
   $('#qCli').addEventListener('input', () => { clearTimeout(desenhar.t); desenhar.t = setTimeout(desenhar, 250); });
@@ -1039,7 +1047,7 @@ async function paginaClientes() {
     e.preventDefault(); $('#ncErro').textContent = '';
     try {
       const r = await api('/api/clientes', { method: 'POST', body: JSON.stringify({ nome: $('#ncNome').value, cpf_cnpj: $('#ncDoc').value, telefone: $('#ncTel').value }) });
-      try { if ($('#ncTipo').value || $('#ncSit').value) await gravarDadosCliente(r.id, $('#ncTipo').value, $('#ncSit').value); } catch {}
+      try { if ($('#ncTipo').value || $('#ncSit').value || $('#ncRep').value.trim()) await gravarDadosCliente(r.id, $('#ncTipo').value, $('#ncSit').value, undefined, $('#ncRep').value); } catch {}
       location.hash = '#/cliente/' + r.id;
     } catch (err) { $('#ncErro').textContent = err.message; }
   });
@@ -1050,7 +1058,7 @@ async function paginaCliente(id) {
   mostrarView('clientes');
   const r = await api('/api/clientes/' + id);
   const c = r.cliente;
-  let dc = {}; try { dc = (await rest('/cliente_dados?select=tipo,situacao,senha_meu_inss&cliente_id=eq.' + id))[0] || {}; } catch {}
+  let dc = {}; try { dc = (await rest('/cliente_dados?select=tipo,situacao,senha_meu_inss,representante_legal&cliente_id=eq.' + id))[0] || {}; } catch {}
   outra().innerHTML = `
     <a class="voltar" href="#/clientes">Clientes</a>
     <section class="perfil" style="display:block">
@@ -1060,6 +1068,7 @@ async function paginaCliente(id) {
       </div></div>
       <div class="campos">
         <div class="largo"><label>Nome</label><input id="cNome" value="${esc(c.nome)}"></div>
+        <div class="largo"><label>Representante legal (se o cliente for menor ou incapaz)</label><input id="cRep" value="${esc(dc.representante_legal || '')}" placeholder="Nome de quem representa o cliente, por exemplo a mãe"></div>
         <div><label>CPF/CNPJ</label><input id="cDoc" value="${esc(c.cpf_cnpj ? fmtDoc(c.cpf_cnpj) : '')}" inputmode="numeric"></div>
         <div><label>Telefone</label><input id="cTel" value="${esc(c.telefone || '')}"></div>
         <div><label>Senha do Meu INSS</label><div style="display:flex;gap:6px"><input id="cSenha" type="password" autocomplete="new-password" value="${esc(dc.senha_meu_inss || '')}" style="flex:1;min-width:0"><button type="button" class="btn" id="btnVerSenha">Mostrar</button></div></div>
@@ -1083,7 +1092,7 @@ async function paginaCliente(id) {
   $('#btnSalvarCli').onclick = async () => {
     try {
       await api('/api/clientes/' + id, { method: 'PATCH', body: JSON.stringify({ nome: $('#cNome').value, cpf_cnpj: $('#cDoc').value, telefone: $('#cTel').value, observacoes: $('#cObs').value }) });
-      await gravarDadosCliente(id, $('#cTipo').value, $('#cSit').value, $('#cSenha').value);
+      await gravarDadosCliente(id, $('#cTipo').value, $('#cSit').value, $('#cSenha').value, $('#cRep').value);
       $('#cliMsg').textContent = 'Salvo.';
     } catch (err) { $('#cliMsg').textContent = err.message; }
   };
