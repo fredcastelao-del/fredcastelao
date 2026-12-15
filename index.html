@@ -776,7 +776,7 @@ $('#btnSalvarConfig').addEventListener('click', async () => {
 
 // ------------------------------------------------ paginas: rotas
 const POLO = { A: 'Polo ativo', P: 'Polo passivo', T: 'Terceiro' };
-const AREAS = { previdenciario: 'Previdenciário', civel: 'Cível', familia: 'Família', trabalhista: 'Trabalhista', criminal: 'Criminal', outra: 'Outra' };
+const AREAS = { previdenciario: 'Previdenciário', civel: 'Cível', familia: 'Família', trabalhista: 'Trabalhista', outra: 'Outra' };
 const ehIniciais = n => /^\s*([A-ZÀ-Ú]\s*\.\s*){1,8}$/.test(String(n || ''));
 const linkPessoa = nome => ehIniciais(nome) ? esc(nome) : `<a class="parte-link" href="#/pessoa/${encodeURIComponent(nome)}">${esc(nome)}</a>`;
 const SITUACOES = { ativo: 'Ativo', suspenso: 'Suspenso', arquivado: 'Arquivado', encerrado: 'Encerrado', baixado: 'Baixado' };
